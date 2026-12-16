@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from pathlib import Path
 P=Path(__file__).parent
-app=FastAPI(title='CHEVAL CONNECT')
+app=FastAPI(title='ROWELIA')
 def db():
  c=sqlite3.connect(P/'data.db');c.row_factory=sqlite3.Row;return c
 with db() as c:
@@ -55,6 +55,21 @@ def horse_add(h:Horse,req:Request):
  if not h.name.strip():raise HTTPException(400,'Nom requis')
  with db() as c:c.execute('INSERT INTO horses(uid,name,breed,sire,vet) VALUES(?,?,?,?,?)',(uid,h.name,h.breed,h.sire,h.vet))
  return {'ok':True}
+with db() as c:c.execute('CREATE TABLE IF NOT EXISTS sheets(hid INTEGER PRIMARY KEY,uid INTEGER,data TEXT)')
+class Sheet(BaseModel):data:str
+@app.get('/api/sheets/{hid}')
+def sheet_get(hid:int,req:Request):
+ uid=auth(req)
+ with db() as c:
+  own(c,uid,hid);r=c.execute('SELECT data FROM sheets WHERE hid=? AND uid=?',(hid,uid)).fetchone()
+ return {'data':r['data'] if r else '{}'}
+@app.post('/api/sheets/{hid}')
+def sheet_save(hid:int,s:Sheet,req:Request):
+ uid=auth(req)
+ if len(s.data)>20000:raise HTTPException(400,'Fiche trop longue')
+ with db() as c:
+  own(c,uid,hid);c.execute('INSERT OR REPLACE INTO sheets(hid,uid,data) VALUES(?,?,?)',(hid,uid,s.data))
+ return {'ok':True}
 @app.post('/api/events')
 def event_add(e:Event,req:Request):
  uid=auth(req)
@@ -75,5 +90,5 @@ def delete(kind:str,id:int,req:Request):
  with db() as c:
   c.execute('DELETE FROM '+kind+' WHERE id=? AND uid=?',(id,uid))
   if kind=='horses':
-   c.execute('DELETE FROM events WHERE hid=? AND uid=?',(id,uid));c.execute('DELETE FROM expenses WHERE hid=? AND uid=?',(id,uid))
+   c.execute('DELETE FROM sheets WHERE hid=? AND uid=?',(id,uid));c.execute('DELETE FROM events WHERE hid=? AND uid=?',(id,uid));c.execute('DELETE FROM expenses WHERE hid=? AND uid=?',(id,uid))
  return {'ok':True}
